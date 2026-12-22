@@ -1,0 +1,6 @@
+SKU,Name,Category,Sub-Category,Fabric,Occasion,Color,MRP,Selling_Price,Stock_Qty,Sizes,Set_Details_or_Length,Work_Type,Care,Video_Call_Eligible,Image_Filename
+NV-SAR-001,Royal Maroon Zari Banarasi Silk Saree,sarees,Bridal Saree,Banarasi Silk,Wedding & Bridal,Maroon & Gold,5200,3899,4,Free Size,5.5m Saree + 0.8m Blouse Piece,Traditional Zari Brocade,Dry Clean Only,Yes,saree-banarasi.jpg
+NV-SAR-002,Blush Floral Organza Festive Saree,sarees,Festive Saree,Organza,Festive,Blush Pink,2999,2199,6,Free Size,5.5m Saree + 0.8m Blouse Piece,Floral & Gold Edge,Dry Clean Recommended,No,saree-organza.jpg
+NV-UNS-001,Mustard Gold Chanderi Embroidered Suit Set,unstitched,Festive Suit Material,Chanderi,Festive,Mustard & Ivory,2599,1899,8,Unstitched (Free Size),Top 2.5m + Bottom 2.5m + Dupatta 2.25m,Neckline Embroidery & Scalloped Dupatta,Gentle Dry Clean,No,suit-unstitched.jpg
+NV-STI-001,Neelkanth Teal Embroidered Ready-to-Wear Suit,stitched,Ready 3-Piece Set,Silk Blend,Festive,Peacock Teal,3699,2799,10,"S,M,L,XL,XXL",3-Piece Kurta + Pant + Organza Dupatta,Antique Zari Embroidery,Dry Clean Only,Yes,suit-stitched.jpg
+NV-STI-002,Sage & Ivory Block Print Cotton Suit Set,stitched,Daily Cotton Set,Cotton,Daily Wear,Ivory & Sage,1799,1299,12,"S,M,L,XL,XXL",3-Piece Kurta + Pant + Mulmul Dupatta,Handblock Print,Gentle Hand Wash,No,suit-cotton.jpg
