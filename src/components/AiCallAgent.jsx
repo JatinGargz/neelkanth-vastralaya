@@ -5,6 +5,7 @@ import {
   Mic,
   MicOff,
   PhoneOff,
+  Play,
   Send,
   Volume2,
   VolumeX,
@@ -12,7 +13,12 @@ import {
 } from 'lucide-react';
 import { NeelkanthLogo } from './BrandMarks.jsx';
 import { STORE_CONFIG } from '../data/storeConfig.js';
-import { INITIAL_GREETING, QUICK_PROMPTS, getMeeraResponse } from '../data/meeraBrain.js';
+import {
+  INITIAL_GREETING,
+  QUICK_PROMPTS,
+  getMeeraResponse,
+  normalizeForSpeech,
+} from '../data/meeraBrain.js';
 
 const formatINR = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 const formatTimer = (sec) => {
@@ -20,6 +26,56 @@ const formatTimer = (sec) => {
   const s = String(sec % 60).padStart(2, '0');
   return `${m}:${s}`;
 };
+
+// Known male voice names to strictly avoid so Meera always uses a female voice
+const MALE_VOICE_REGEX =
+  /\b(male|madhur|ravi|prabhat|hemant|rishi|david|mark|daniel|george|james|richard|guy|andrew|brian|christopher|eric|ryan|thomas|william)\b/i;
+
+// Ranked preference for warm, natural Indian FEMALE voices across Edge, Chrome, Android & iOS
+function scoreIndianFemaleVoice(voice) {
+  const name = (voice.name || '').toLowerCase();
+  const lang = (voice.lang || '').toLowerCase();
+
+  // Strictly reject known male voices
+  if (MALE_VOICE_REGEX.test(name)) return -100;
+
+  let score = 0;
+
+  // Top-tier natural Indian female voices
+  if (name.includes('swara')) score += 200; // Edge Neural Hindi Female (best!)
+  if (name.includes('ananya') || name.includes('kavya')) score += 190;
+  if (name.includes('neerja')) score += 180; // Edge Neural Indian English Female (great!)
+  if (name.includes('google हिन्दी') || name.includes('google hindi')) score += 175; // Chrome/Android Hindi Female
+  if (name.includes('lekha')) score += 165; // macOS/iOS Hindi Female
+  if (name.includes('veena')) score += 155; // macOS/iOS Indian English Female
+  if (name.includes('heera')) score += 150; // Windows Indian English Female
+  if (name.includes('aditi') || name.includes('raveena') || name.includes('kajal') || name.includes('priya')) score += 145;
+
+  // Language preference: Hindi (India) first, then English (India)
+  if (lang === 'hi-in' || lang.startsWith('hi-')) score += 100;
+  else if (lang === 'en-in') score += 80;
+  else if (name.includes('india')) score += 60;
+
+  // Natural/Online/Neural voices sound far more human
+  if (name.includes('online') || name.includes('natural') || name.includes('neural')) score += 35;
+  if (name.includes('female') || name.includes('woman')) score += 25;
+
+  return score;
+}
+
+function getRankedIndianVoices() {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+  const all = window.speechSynthesis.getVoices() || [];
+  const scored = all
+    .map((v) => ({ voice: v, score: scoreIndianFemaleVoice(v) }))
+    .filter((item) => item.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  if (scored.length > 0) return scored.map((s) => s.voice);
+
+  // Fallback: any non-male voice
+  return all.filter((v) => !MALE_VOICE_REGEX.test(v.name || ''));
+}
 
 export function AiCallAgent({ open, onClose, onSelectProduct }) {
   const [messages, setMessages] = useState([INITIAL_GREETING]);
@@ -31,8 +87,12 @@ export function AiCallAgent({ open, onClose, onSelectProduct }) {
   const [callSeconds, setCallSeconds] = useState(0);
   const [speechSupported, setSpeechSupported] = useState(true);
 
+  const [availableVoices, setAvailableVoices] = useState([]);
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState('');
+
   const recognitionRef = useRef(null);
   const scrollEndRef = useRef(null);
+  const voicesLoadedRef = useRef(false);
 
   const stopVoiceOutput = () => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -41,23 +101,62 @@ export function AiCallAgent({ open, onClose, onSelectProduct }) {
     setSpeaking(false);
   };
 
-  const speakText = (text) => {
+  // Properly load voices asynchronously (crucial on Chrome/Edge/Android!)
+  const refreshVoices = () => {
+    const ranked = getRankedIndianVoices();
+    setAvailableVoices(ranked);
+    if (ranked.length > 0) {
+      setSelectedVoiceURI((prev) =>
+        prev && ranked.some((v) => v.voiceURI === prev) ? prev : ranked[0].voiceURI
+      );
+      voicesLoadedRef.current = true;
+    }
+    return ranked;
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    refreshVoices();
+    window.speechSynthesis.onvoiceschanged = refreshVoices;
+    return () => {
+      window.speechSynthesis.onvoiceschanged = null;
+    };
+  }, []);
+
+  const getActiveVoice = () => {
+    const ranked = availableVoices.length > 0 ? availableVoices : refreshVoices();
+    return ranked.find((v) => v.voiceURI === selectedVoiceURI) || ranked[0] || null;
+  };
+
+  const speakText = (msgOrText, voiceOverride) => {
     if (muted || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     stopVoiceOutput();
-    const utter = new SpeechSynthesisUtterance(text);
-    const voices = window.speechSynthesis.getVoices();
-    const preferred =
-      voices.find((v) => v.lang === 'hi-IN') ||
-      voices.find((v) => v.lang === 'en-IN') ||
-      voices.find((v) => v.lang.startsWith('hi')) ||
-      voices[0];
-    if (preferred) utter.voice = preferred;
-    utter.lang = preferred ? preferred.lang : 'hi-IN';
-    utter.rate = 0.98;
-    utter.pitch = 1.04;
+
+    const voice = voiceOverride || getActiveVoice();
+    const isHindiVoice = voice && (voice.lang || '').toLowerCase().startsWith('hi');
+
+    const rawHindi = typeof msgOrText === 'object' ? msgOrText.voiceText : '';
+    const rawHinglish = typeof msgOrText === 'object' ? msgOrText.text || msgOrText.reply : msgOrText;
+
+    // Feed authentic Devanagari Hindi to hi-IN voices for natural desi pronunciation!
+    const textToSpeak = isHindiVoice && rawHindi ? rawHindi : normalizeForSpeech(rawHinglish);
+    if (!textToSpeak) return;
+
+    const utter = new SpeechSynthesisUtterance(textToSpeak);
+    if (voice) {
+      utter.voice = voice;
+      utter.lang = voice.lang;
+    } else {
+      utter.lang = 'hi-IN';
+    }
+    // Slightly warm, friendly Indian boutique cadence
+    utter.rate = isHindiVoice ? 0.96 : 0.95;
+    utter.pitch = 1.08; // Gentle, warm female tone
+
     utter.onstart = () => setSpeaking(true);
     utter.onend = () => setSpeaking(false);
     utter.onerror = () => setSpeaking(false);
+
     window.speechSynthesis.speak(utter);
   };
 
@@ -75,11 +174,15 @@ export function AiCallAgent({ open, onClose, onSelectProduct }) {
       return;
     }
 
+    refreshVoices();
     setCallSeconds(0);
     setMessages([INITIAL_GREETING]);
     setOrderState(null);
     const timer = setInterval(() => setCallSeconds((s) => s + 1), 1000);
-    const speakTimer = setTimeout(() => speakText(INITIAL_GREETING.text), 420);
+    // Slight wait so browsers finish populating hi-IN voices
+    const speakTimer = setTimeout(() => {
+      speakText(INITIAL_GREETING);
+    }, 520);
 
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     setSpeechSupported(Boolean(SpeechRec));
@@ -107,7 +210,7 @@ export function AiCallAgent({ open, onClose, onSelectProduct }) {
         body: JSON.stringify(payload),
       });
     } catch {
-      // Silent fail in demo mode
+      // ignore in demo mode
     }
   };
 
@@ -121,6 +224,7 @@ export function AiCallAgent({ open, onClose, onSelectProduct }) {
     const meeraMsg = {
       sender: 'meera',
       text: result.reply,
+      voiceText: result.voiceText,
       cards: result.cards || [],
       completedOrder: result.completedOrder || null,
       callbackBooking: result.callbackBooking || false,
@@ -129,7 +233,7 @@ export function AiCallAgent({ open, onClose, onSelectProduct }) {
     setMessages((prev) => [...prev, userMsg, meeraMsg]);
     setOrderState(result.nextOrderState || null);
     setInput('');
-    speakText(result.reply);
+    speakText(meeraMsg);
 
     if (result.completedOrder) {
       sendToWebhook(result.completedOrder);
@@ -186,6 +290,8 @@ export function AiCallAgent({ open, onClose, onSelectProduct }) {
 
   if (!open) return null;
 
+  const activeVoice = availableVoices.find((v) => v.voiceURI === selectedVoiceURI);
+
   return (
     <div className="backdrop" onClick={(e) => e.target === e.currentTarget && handleEndCall()}>
       <div className="call-modal" role="dialog" aria-modal="true" aria-label="AI Calling Agent Meera">
@@ -193,16 +299,16 @@ export function AiCallAgent({ open, onClose, onSelectProduct }) {
         <div className="call-head">
           <div className="call-brand">
             <div className={`call-avatar ${speaking || listening ? 'active' : ''}`}>
-              <NeelkanthLogo size={48} variant="light" />
+              <NeelkanthLogo size={46} variant="light" />
             </div>
             <div>
               <div className="call-name">Meera • AI Assistant</div>
               <div className="call-status">
                 <span className={`call-dot ${listening ? 'listening' : speaking ? 'speaking' : ''}`} />
                 {listening
-                  ? 'Listening to you...'
+                  ? 'Sun rahi hoon...'
                   : speaking
-                  ? 'Speaking...'
+                  ? 'Bol rahi hoon...'
                   : `Connected • ${formatTimer(callSeconds)}`}
               </div>
             </div>
@@ -235,6 +341,39 @@ export function AiCallAgent({ open, onClose, onSelectProduct }) {
           <span />
           <span />
           <span />
+        </div>
+
+        {/* Indian Female Voice Picker Bar */}
+        <div className="call-voice-bar">
+          <select
+            className="call-voice-select"
+            value={selectedVoiceURI}
+            onChange={(e) => {
+              const nextURI = e.target.value;
+              setSelectedVoiceURI(nextURI);
+              const v = availableVoices.find((item) => item.voiceURI === nextURI);
+              if (v) speakText(INITIAL_GREETING, v);
+            }}
+            aria-label="Choose Indian female voice"
+          >
+            {availableVoices.length === 0 ? (
+              <option value="">Default Hindi/Indian Voice (hi-IN)</option>
+            ) : (
+              availableVoices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name} ({v.lang})
+                </option>
+              ))
+            )}
+          </select>
+          <button
+            type="button"
+            className="call-test-btn"
+            onClick={() => speakText(INITIAL_GREETING, activeVoice)}
+            title="Test Indian female voice"
+          >
+            <Play size={11} fill="currentColor" /> Test
+          </button>
         </div>
 
         {/* Conversation Transcript */}
