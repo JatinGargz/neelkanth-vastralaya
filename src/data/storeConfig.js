@@ -28,4 +28,8 @@ export const STORE_CONFIG = {
   firstOrderCouponDiscount: 150,
   firstOrderCouponMinOrder: 1200,
   dispatchCutoff: '2:00 PM',
+
+  // Optional (FREE): Paste your Google Apps Script Web App URL from launch-kit/google-sheets-webhook.gs
+  // When set, orders from BOTH Website Bag and Meera AI Call Agent auto-save to Google Sheets!
+  orderWebhookUrl: '',
 };

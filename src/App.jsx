@@ -4,6 +4,7 @@ import {
   Instagram,
   MapPin,
   MessageCircle,
+  PhoneCall,
   Play,
   Plus,
   Minus,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { STORE_CONFIG } from './data/storeConfig.js';
 import { NeelkanthLogo, OrnamentDivider } from './components/BrandMarks.jsx';
+import { AiCallAgent } from './components/AiCallAgent.jsx';
 import {
   CATEGORIES,
   FABRICS,
@@ -139,6 +141,7 @@ export default function App() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [cartBump, setCartBump] = useState(false);
   const [showPreloader, setShowPreloader] = useState(true);
+  const [aiCallOpen, setAiCallOpen] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowPreloader(false), 1250);
@@ -396,6 +399,14 @@ export default function App() {
           </nav>
 
           <div className="header-actions">
+            <button
+              className="icon-btn"
+              onClick={() => setAiCallOpen(true)}
+              title="Talk to Meera (AI Calling Assistant)"
+            >
+              <PhoneCall size={15} />
+              <span>AI Call</span>
+            </button>
             <a
               href={STORE_CONFIG.instagramUrl}
               target="_blank"
@@ -454,6 +465,9 @@ export default function App() {
                 </button>
                 <button className="btn btn-secondary" onClick={() => jumpToCatalog('stitched')}>
                   Shop Suits
+                </button>
+                <button className="btn btn-gold" onClick={() => setAiCallOpen(true)}>
+                  <PhoneCall size={16} /> Call Meera (AI)
                 </button>
                 <a
                   href={buildWhatsAppUrl(
@@ -932,19 +946,36 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Floating WhatsApp Support */}
-      <a
-        href={buildWhatsAppUrl(
-          `Namaste ${STORE_CONFIG.brandName}! I am browsing your website and need help choosing an outfit.`
-        )}
-        target="_blank"
-        rel="noreferrer"
-        className="fab-wa"
-        aria-label="Chat on WhatsApp"
-      >
-        <MessageCircle size={18} />
-        <span>WhatsApp</span>
-      </a>
+      {/* Floating Action Stack: AI Call Agent + WhatsApp */}
+      <div className="fab-stack">
+        <button
+          className="fab-ai"
+          onClick={() => setAiCallOpen(true)}
+          aria-label="Call Meera AI Assistant"
+        >
+          <PhoneCall size={17} />
+          <span>Call Meera (AI)</span>
+        </button>
+        <a
+          href={buildWhatsAppUrl(
+            `Namaste ${STORE_CONFIG.brandName}! I am browsing your website and need help choosing an outfit.`
+          )}
+          target="_blank"
+          rel="noreferrer"
+          className="fab-wa"
+          aria-label="Chat on WhatsApp"
+        >
+          <MessageCircle size={18} />
+          <span>WhatsApp</span>
+        </a>
+      </div>
+
+      {/* Live AI Voice Calling Agent Modal */}
+      <AiCallAgent
+        open={aiCallOpen}
+        onClose={() => setAiCallOpen(false)}
+        onSelectProduct={(p) => openProduct(p)}
+      />
 
       {/* Product Detail Modal */}
       {activeProduct && (
